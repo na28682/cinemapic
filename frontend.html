@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CinemaPic — Visual Development Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Unbounded:wght@300;400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --gold: #c8a96e;
+      --bg: #0a0a0a;
+      --bg-2: #0f0f0f;
+      --bg-3: #111;
+      --bg-4: #161616;
+      --border: #1e1e1e;
+      --border-2: #2a2a2a;
+      --text: #e8e3d8;
+      --text-muted: #666;
+      --text-dim: #555;
+      --text-soft: #999;
+      --text-mid: #888;
+      --text-aaa: #aaa;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'DM Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Grain overlay ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.6;
+    }
+
+    /* ── Header ── */
+    .cp-header {
+      position: relative; z-index: 2;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 24px 40px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cp-logo {
+      font-family: 'Unbounded', sans-serif;
+      font-weight: 700; font-size: 13px;
+      letter-spacing: 0.15em; text-transform: uppercase;
+      color: var(--gold);
+    }
+    .cp-logo span { color: var(--text); }
+
+    .cp-tagline {
+      font-size: 11px; color: var(--text-dim);
+      letter-spacing: 0.1em; text-transform: uppercase;
+    }
+
+    /* ── Hero ── */
+    .cp-hero {
+      position: relative; z-index: 2;
+      padding: 60px 40px 40px;
+      text-align: center;
+    }
+
+    .cp-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(32px, 5vw, 56px);
+      color: var(--text);
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+    .cp-title em { color: var(--gold); font-style: italic; }
+
+    .cp-sub {
+      font-size: 13px; color: var(--text-muted);
+      letter-spacing: 0.05em; margin-bottom: 40px;
+    }
+
+    /* ── Search ── */
+    .cp-search-wrap {
+      position: relative;
+      max-width: 780px; margin: 0 auto;
+    }
+
+    .cp-search-input {
+      width: 100%;
+      background: var(--bg-3);
+      border: 1px solid var(--border-2);
+      border-radius: 4px;
+      padding: 20px 60px 20px 24px;
+      font-family: 'DM Mono', monospace;
+      font-size: 15px; color: var(--text);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .cp-search-input::placeholder { color: #3a3a3a; }
+    .cp-search-input:focus { border-color: var(--gold); }
+
+    .cp-search-btn {
+      position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+      background: none; border: none; cursor: pointer;
+      color: var(--gold); font-size: 20px;
+      display: flex; align-items: center;
+    }
+
+    .cp-predict {
+      position: absolute; top: 100%; left: 0; right: 0;
+      background: var(--bg-2);
+      border: 1px solid var(--border-2);
+      border-top: none;
+      border-radius: 0 0 4px 4px;
+      z-index: 100;
+      display: none;
+    }
+    .cp-predict.open { display: block; }
+
+    .cp-predict-item {
+      padding: 12px 24px;
+      font-size: 13px; color: var(--text-soft);
+      cursor: pointer;
+      display: flex; align-items: center; gap: 12px;
+      border-bottom: 1px solid #1a1a1a;
+      transition: background 0.15s;
+    }
+    .cp-predict-item:last-child { border-bottom: none; }
+    .cp-predict-item:hover { background: var(--bg-4); color: var(--text); }
+    .cp-predict-item i { color: var(--gold); font-size: 14px; }
+
+    /* ── Results ── */
+    .cp-results {
+      position: relative; z-index: 2;
+      padding: 0 40px 60px;
+      display: none;
+    }
+    .cp-results.visible { display: block; }
+
+    .cp-results-header {
+      display: flex; align-items: baseline; gap: 16px;
+      margin-bottom: 32px; padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cp-results-query {
+      font-family: 'DM Serif Display', serif;
+      font-size: 22px; color: var(--text);
+    }
+
+    .cp-results-meta { font-size: 12px; color: var(--text-dim); letter-spacing: 0.05em; }
+
+    /* ── Card grid ── */
+    .cp-grid { display: grid; gap: 2px; }
+    .cp-row-2 { grid-template-columns: 1fr 1fr; }
+
+    .cp-card {
+      background: var(--bg-3);
+      overflow: hidden; position: relative;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .cp-card:hover { transform: scale(1.005); z-index: 5; }
+
+    .cp-card-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 60%);
+      opacity: 0.6;
+      transition: opacity 0.3s;
+      display: flex; flex-direction: column; justify-content: flex-end;
+      padding: 16px;
+    }
+
+    .cp-card-type {
+      font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--gold); margin-bottom: 4px;
+    }
+
+    .cp-card-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 15px; color: var(--text); line-height: 1.3;
+    }
+
+    .cp-card-desc { font-size: 11px; color: var(--text-aaa); margin-top: 4px; line-height: 1.5; }
+
+    .cp-tall { min-height: 360px; }
+    .cp-med  { min-height: 220px; }
+
+    /* ── Animated scan line ── */
+    .cp-anim-scan {
+      position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(200,169,110,0.08), transparent);
+      animation: scan 3s infinite;
+      pointer-events: none;
+    }
+    @keyframes scan { 0% { left: -100%; } 100% { left: 100%; } }
+
+    /* ── Waveform ── */
+    .cp-waveform { display: flex; align-items: center; gap: 2px; height: 40px; }
+    .cp-wave-bar {
+      width: 3px; border-radius: 1px; background: var(--gold);
+      animation: wave 1.2s ease-in-out infinite;
+    }
+    @keyframes wave { 0%,100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+
+    /* ── Aspect grid ── */
+    .cp-aspect-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 4px; padding: 6px;
+    }
+    .cp-aspect-cell { aspect-ratio: 16/9; background: #222; border-radius: 2px; }
+    .cp-aspect-cell.lit { background: var(--gold); opacity: 0.6; }
+
+    /* ── Color swatches ── */
+    .cp-color-palette {
+      display: flex; gap: 4px; padding: 8px;
+      align-items: flex-end; height: 100%;
+    }
+    .cp-swatch { border-radius: 2px; flex: 1; }
+
+    /* ── Shot section ── */
+    .cp-shot-section {
+      margin-top: 16px;
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 24px;
+    }
+
+    .cp-shot-label {
+      font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--gold); margin-bottom: 16px;
+    }
+
+    .cp-shots { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+
+    .cp-shot {
+      flex: 0 0 200px;
+      background: var(--bg-4);
+      border: 1px solid var(--border-2);
+      border-radius: 4px;
+      padding: 16px;
+      position: relative;
+    }
+
+    .cp-shot-num {
+      font-family: 'Unbounded', sans-serif;
+      font-size: 10px; color: var(--gold); margin-bottom: 8px;
+    }
+
+    .cp-shot-text { font-size: 12px; color: var(--text-soft); line-height: 1.6; }
+
+    .cp-shot-vis {
+      height: 80px;
+      background: #1a1a1a;
+      border-radius: 2px;
+      margin-bottom: 10px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ── Framework cards ── */
+    .cp-framework {
+      margin-top: 16px;
+      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+    }
+
+    .cp-fw-item {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px;
+    }
+
+    .cp-fw-label {
+      font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--text-dim); margin-bottom: 8px;
+    }
+
+    .cp-fw-value { font-size: 13px; color: var(--text); line-height: 1.5; }
+
+    /* ── Loading ── */
+    .cp-loading {
+      display: flex; align-items: center; gap: 12px;
+      padding: 40px; color: var(--text-muted); font-size: 13px;
+    }
+
+    .cp-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--gold);
+      animation: pulse 1s infinite;
+    }
+    .cp-dot:nth-child(2) { animation-delay: 0.2s; }
+    .cp-dot:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes pulse { 0%,100% { opacity: 0.2; } 50% { opacity: 1; } }
+
+    /* ── Action buttons ── */
+    .cp-actions {
+      margin-top: 16px;
+      display: flex; gap: 12px;
+    }
+
+    .cp-action-btn {
+      flex: 1;
+      background: none;
+      border: 1px solid var(--border-2);
+      color: var(--gold);
+      padding: 14px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      border-radius: 4px;
+      text-transform: uppercase;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .cp-action-btn:hover { background: #1a1a1a; border-color: var(--gold); }
+
+    /* ── Scrollbar ── */
+    .cp-shots::-webkit-scrollbar { height: 4px; }
+    .cp-shots::-webkit-scrollbar-track { background: #1a1a1a; }
+    .cp-shots::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 2px; }
+
+    @media (max-width: 768px) {
+      .cp-header { padding: 16px 20px; }
+      .cp-hero { padding: 40px 20px 30px; }
+      .cp-results { padding: 0 20px 40px; }
+      .cp-row-2 { grid-template-columns: 1fr; }
+      .cp-framework { grid-template-columns: 1fr; }
+      .cp-actions { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="cp-header">
+    <div class="cp-logo">Cinema<span>pic</span></div>
+    <div class="cp-tagline">Visual Development Engine</div>
+  </header>
+
+  <section class="cp-hero">
+    <h1 class="cp-title">What's your<br><em>next scene?</em></h1>
+    <p class="cp-sub">Describe any film concept — get visual frameworks, references, and shot lists</p>
+
+    <div class="cp-search-wrap">
+      <input
+        class="cp-search-input"
+        id="cpInput"
+        type="text"
+        placeholder="Harrison Ford, Christopher Nolan, 3000 AD..."
+        autocomplete="off"
+      />
+      <button class="cp-search-btn" id="cpBtn" aria-label="Generate">
+        <i class="ti ti-arrow-right"></i>
+      </button>
+      <div class="cp-predict" id="cpPredict">
+        <div class="cp-predict-item" data-q="Harrison Ford and Christopher Nolan — 3000 AD sci-fi epic">
+          <i class="ti ti-clock-hour-9"></i>Harrison Ford and Christopher Nolan — 3000 AD sci-fi epic
+        </div>
+        <div class="cp-predict-item" data-q="Neo-noir thriller set on a dying Mars colony">
+          <i class="ti ti-planet"></i>Neo-noir thriller set on a dying Mars colony
+        </div>
+        <div class="cp-predict-item" data-q="Wes Anderson style heist in ancient Japan">
+          <i class="ti ti-building"></i>Wes Anderson style heist in ancient Japan
+        </div>
+        <div class="cp-predict-item" data-q="Apocalyptic road movie shot with only natural light">
+          <i class="ti ti-road"></i>Apocalyptic road movie shot with only natural light
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cp-results" id="cpResults">
+    <div class="cp-results-header">
+      <div class="cp-results-query" id="cpQuery"></div>
+      <div class="cp-results-meta" id="cpMeta"></div>
+    </div>
+    <div id="cpContent"></div>
+  </section>
+
+  <script>
+    // ── CONFIG ────────────────────────────────────────────────────────────────
+    // Option A: Direct Anthropic API (add your key here for local dev)
+    const ANTHROPIC_API_KEY = 'YOUR_ANTHROPIC_API_KEY';
+
+    // Option B: Your FastAPI backend (set USE_BACKEND = true and point to your server)
+    const USE_BACKEND = true;
+    const BACKEND_URL = 'http://127.0.0.1:8000/generate';
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const input   = document.getElementById('cpInput');
+    const predict = document.getElementById('cpPredict');
+    const btn     = document.getElementById('cpBtn');
+    const results = document.getElementById('cpResults');
+    const queryEl = document.getElementById('cpQuery');
+    const metaEl  = document.getElementById('cpMeta');
+    const content = document.getElementById('cpContent');
+
+    // Predictive search dropdown
+    input.addEventListener('input', () => {
+      predict.classList.toggle('open', input.value.length > 2);
+    });
+
+    document.querySelectorAll('.cp-predict-item').forEach(item => {
+      item.addEventListener('click', () => {
+        input.value = item.dataset.q;
+        predict.classList.remove('open');
+        runSearch(item.dataset.q);
+      });
+    });
+
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && input.value.trim()) {
+        predict.classList.remove('open');
+        runSearch(input.value.trim());
+      }
+    });
+
+    btn.addEventListener('click', () => {
+      if (input.value.trim()) {
+        predict.classList.remove('open');
+        runSearch(input.value.trim());
+      }
+    });
+
+    document.addEventListener('click', e => {
+      if (!e.target.closest('.cp-search-wrap')) predict.classList.remove('open');
+    });
+
+    // ── API call ──────────────────────────────────────────────────────────────
+    async function runSearch(query) {
+      results.classList.add('visible');
+      queryEl.textContent = query;
+      metaEl.textContent  = 'generating visual framework...';
+      content.innerHTML   = `
+        <div class="cp-loading">
+          <div class="cp-dot"></div>
+          <div class="cp-dot"></div>
+          <div class="cp-dot"></div>
+          <span>Analyzing concept</span>
+        </div>`;
+
+      try {
+        let parsed;
+
+        if (USE_BACKEND) {
+const res = await fetch(BACKEND_URL, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify({ idea: query })
+});
+
+const data = await res.json();
+
+parsed = typeof data.result === "string"
+  ? JSON.parse(data.result)
+  : data.result;
+          parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+
+        } else {
+          // ── Direct Anthropic API ──
+          const res = await fetch('https://.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': ANTHROPIC_API_KEY,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'
+            },
+            body: JSON.stringify({
+              model: 'claude-sonnet-4-20250514',
+              max_tokens: 1000,
+              system: 'You are a film visual development assistant. Return ONLY valid JSON, no markdown, no backticks.',
+              messages: [{
+                role: 'user',
+                content: buildPrompt(query)
+              }]
+            })
+          });
+          const data = await res.json();
+          parsed = JSON.parse(data.content[0].text);
+        }
+
+        renderResults(query, parsed);
+
+      } catch (err) {
+        console.error(err);
+        content.innerHTML = `
+          <div class="cp-loading">
+            <span style="color:var(--gold)">Could not reach API — showing demo results</span>
+          </div>`;
+        setTimeout(() => renderResults(query, demoData()), 600);
+      }
+    }
+
+    function buildPrompt(query) {
+      return `Film concept: "${query}"
+
+Return JSON with this exact structure:
+{
+  "mood": "2-3 word mood",
+  "palette": ["#hex1","#hex2","#hex3","#hex4","#hex5"],
+  "aspect_ratio": "2.39:1 or 1.85:1 or 1.33:1",
+  "visual_style": "one sentence",
+  "shots": [
+    {"number": "01", "type": "Shot type", "description": "what we see"},
+    {"number": "02", "type": "Shot type", "description": "what we see"},
+    {"number": "03", "type": "Shot type", "description": "what we see"},
+    {"number": "04", "type": "Shot type", "description": "what we see"}
+  ],
+  "references": [
+    {"title": "Film title", "director": "Director", "why": "brief reason"},
+    {"title": "Film title", "director": "Director", "why": "brief reason"},
+    {"title": "Film title", "director": "Director", "why": "brief reason"}
+  ],
+  "frameworks": {
+    "lighting": "description",
+    "lens": "description",
+    "movement": "description"
+  },
+  "scene": "One evocative paragraph describing the opening scene"
+}`;
+    }
+
+    // ── Fallback demo data ────────────────────────────────────────────────────
+    function demoData() {
+      return {
+        mood: "Cold, Vast, Existential",
+        palette: ["#0d1b2a","#1b3a5c","#c8a96e","#e8e3d8","#2a1a0a"],
+        aspect_ratio: "2.39:1",
+        visual_style: "IMAX anamorphic widescreen with harsh artificial lighting against infinite darkness",
+        shots: [
+          { number:"01", type:"Extreme Wide",      description:"A lone figure dwarfed by an alien megastructure stretching beyond frame" },
+          { number:"02", type:"Dutch Angle CU",    description:"Ford's weathered face reflected in a cracked visor, stars behind him" },
+          { number:"03", type:"Low Angle",         description:"Tectonic time-lapse reveals civilisation layers beneath the boot" },
+          { number:"04", type:"Over-the-Shoulder", description:"Two figures silhouetted against a binary sunset, dialogue implied" }
+        ],
+        references: [
+          { title:"Interstellar",     director:"Christopher Nolan",      why:"Temporal scale, dread of the infinite, sparse score" },
+          { title:"Blade Runner 2049",director:"Denis Villeneuve",        why:"Painterly desolation, tactile future-past aesthetic" },
+          { title:"The Revenant",     director:"Alejandro G. Iñárritu",  why:"Natural light extremism, survival in alien beauty" }
+        ],
+        frameworks: {
+          lighting:  "Motivated by binary star system — one warm, one cold. Never even light. Always in conflict.",
+          lens:      "Panavision anamorphic 65mm. Lens flares are narrative. Shallow depth isolates against epic.",
+          movement:  "Camera moves like geology — glacial, tectonic. When it rushes, something is wrong."
+        },
+        scene: "Year 3000. The ruins of the last known archive rise from a crystalline plateau. Harrison — older than his file suggests — walks its perimeter alone. The wind here carries data fragments, visible as faint light. He stops at a threshold. Inside: the only record of a civilisation that chose to forget it existed."
+      };
+    }
+
+    // ── Render ────────────────────────────────────────────────────────────────
+    function renderResults(query, d) {
+      metaEl.textContent = `${d.shots.length} shots · ${d.references.length} references · ${d.aspect_ratio}`;
+
+      const waveHTML = Array.from({ length: 18 }, (_, i) =>
+        `<div class="cp-wave-bar" style="height:${20 + Math.sin(i) * 15}px;animation-delay:${i * 0.07}s"></div>`
+      ).join('');
+
+      const aspectLit  = d.aspect_ratio === '2.39:1' ? 11 : d.aspect_ratio === '1.85:1' ? 9 : 7;
+      const aspectCells = Array.from({ length: 16 }, (_, i) =>
+        `<div class="cp-aspect-cell ${i < aspectLit ? 'lit' : ''}"></div>`
+      ).join('');
+
+      const swatches = d.palette.map(c =>
+        `<div class="cp-swatch" style="background:${c};height:${30 + Math.random() * 30}px"></div>`
+      ).join('');
+
+      const shotsHTML = d.shots.map(s => `
+        <div class="cp-shot">
+          <div class="cp-shot-vis">
+            <div class="cp-anim-scan"></div>
+            <svg width="100%" height="100%" viewBox="0 0 180 80" preserveAspectRatio="xMidYMid meet">
+              ${getShotSVG(s.type)}
+            </svg>
+          </div>
+          <div class="cp-shot-num">SHOT ${s.number} — ${s.type.toUpperCase()}</div>
+          <div class="cp-shot-text">${s.description}</div>
+        </div>
+      `).join('');
+
+      const refsHTML = d.references.map(r => `
+        <div style="padding:14px 0;border-bottom:1px solid #1a1a1a;display:flex;gap:16px;align-items:flex-start;">
+          <div style="font-family:'DM Serif Display',serif;font-size:13px;color:var(--gold);min-width:24px;padding-top:2px">"</div>
+          <div>
+            <div style="font-size:14px;color:var(--text);margin-bottom:3px;">
+              ${r.title}
+              <span style="color:var(--text-dim);font-size:12px">· ${r.director}</span>
+            </div>
+            <div style="font-size:12px;color:var(--text-mid);line-height:1.5">${r.why}</div>
+          </div>
+        </div>
+      `).join('');
+
+      content.innerHTML = `
+        <div class="cp-grid cp-row-2" style="margin-bottom:2px;">
+          <div class="cp-card cp-tall" style="background:#0d0d0d;display:flex;flex-direction:column;justify-content:flex-end;padding:24px;">
+            <div class="cp-anim-scan"></div>
+            <div style="flex:1;display:flex;align-items:center;justify-content:center;">
+              <div class="cp-waveform">${waveHTML}</div>
+            </div>
+            <div class="cp-card-type">Mood & Tone</div>
+            <div class="cp-card-title" style="font-size:20px">${d.mood}</div>
+            <div class="cp-card-desc">${d.visual_style}</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:2px;">
+            <div class="cp-card cp-med" style="background:#0d0d0d;display:flex;flex-direction:column;justify-content:flex-end;padding:24px;">
+              <div style="flex:1;padding:12px 0;">
+                <div class="cp-color-palette">${swatches}</div>
+              </div>
+              <div class="cp-card-type">Color Palette</div>
+              <div class="cp-card-title">Cinematic Grade</div>
+            </div>
+            <div class="cp-card" style="background:#0d0d0d;padding:20px;min-height:140px;">
+              <div class="cp-card-type" style="position:relative;opacity:1;margin-bottom:12px;">
+                Aspect Ratio — ${d.aspect_ratio}
+              </div>
+              <div class="cp-aspect-grid">${aspectCells}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cp-card" style="padding:28px;background:#0d0d0d;border-top:1px solid var(--border);">
+          <div class="cp-card-type" style="position:relative;opacity:1;margin-bottom:10px;">Opening Scene</div>
+          <div style="font-family:'DM Serif Display',serif;font-size:16px;color:var(--text);line-height:1.8;font-style:italic;">
+            ${d.scene}
+          </div>
+        </div>
+
+        <div class="cp-shot-section">
+          <div class="cp-shot-label">Shot List</div>
+          <div class="cp-shots">${shotsHTML}</div>
+        </div>
+
+        <div class="cp-framework">
+          <div class="cp-fw-item">
+            <div class="cp-fw-label">Lighting</div>
+            <div class="cp-fw-value">${d.frameworks.lighting}</div>
+          </div>
+          <div class="cp-fw-item">
+            <div class="cp-fw-label">Lens</div>
+            <div class="cp-fw-value">${d.frameworks.lens}</div>
+          </div>
+          <div class="cp-fw-item">
+            <div class="cp-fw-label">Camera Movement</div>
+            <div class="cp-fw-value">${d.frameworks.movement}</div>
+          </div>
+        </div>
+
+        <div class="cp-shot-section">
+          <div class="cp-shot-label">Visual References</div>
+          ${refsHTML}
+        </div>
+
+        <div class="cp-actions">
+          <button class="cp-action-btn" onclick="newSearch('Expand the shot list for this concept to 12 shots with detailed camera directions')">
+            Expand Shot List ↗
+          </button>
+          <button class="cp-action-btn" onclick="newSearch('Write a full scene breakdown and storyboard description for this concept')">
+            Storyboard Brief ↗
+          </button>
+          <button class="cp-action-btn" onclick="newSearch('Suggest casting, production design, and music score direction for this concept')">
+            Full Package ↗
+          </button>
+        </div>
+      `;
+    }
+
+    function newSearch(q) {
+      input.value = q;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      runSearch(q);
+    }
+
+    // ── Shot SVG diagrams ─────────────────────────────────────────────────────
+    function getShotSVG(type) {
+      const t = type.toLowerCase();
+
+      if (t.includes('extreme wide') || t.includes('establishing')) {
+        return `
+          <rect x="10" y="30" width="160" height="40" rx="1" fill="#1a1a1a"/>
+          <rect x="70" y="22" width="8" height="48" rx="1" fill="#333"/>
+          <ellipse cx="74" cy="20" rx="4" ry="6" fill="#2a2a2a"/>
+          <line x1="10" y1="50" x2="160" y2="50" stroke="#c8a96e22" stroke-width="0.5"/>`;
+      }
+      if (t.includes('wide')) {
+        return `
+          <rect x="15" y="25" width="150" height="50" rx="1" fill="#1a1a1a"/>
+          <rect x="65" y="18" width="10" height="52" rx="1" fill="#333"/>
+          <ellipse cx="70" cy="16" rx="5" ry="7" fill="#2a2a2a"/>
+          <rect x="100" y="30" width="12" height="40" rx="1" fill="#333"/>`;
+      }
+      if (t.includes('close') || t.includes('cu') || t.includes('extreme close')) {
+        return `
+          <rect x="30" y="10" width="120" height="60" rx="1" fill="#1a1a1a"/>
+          <ellipse cx="90" cy="35" rx="22" ry="24" fill="#222"/>
+          <ellipse cx="90" cy="28" rx="12" ry="14" fill="#2a2a2a"/>
+          <rect x="65" y="54" width="50" height="14" rx="1" fill="#222"/>`;
+      }
+      if (t.includes('dutch') || t.includes('angle')) {
+        return `
+          <polygon points="10,70 90,10 170,70" fill="#1a1a1a"/>
+          <line x1="10" y1="70" x2="170" y2="70" stroke="#333" stroke-width="1"/>
+          <rect x="80" y="30" width="20" height="35" rx="1" fill="#2a2a2a"/>`;
+      }
+      if (t.includes('low')) {
+        return `
+          <rect x="10" y="50" width="160" height="20" rx="1" fill="#1a1a1a"/>
+          <rect x="70" y="10" width="10" height="55" rx="1" fill="#333"/>
+          <ellipse cx="75" cy="8" rx="5" ry="7" fill="#2a2a2a"/>
+          <line x1="0" y1="50" x2="180" y2="50" stroke="#c8a96e33" stroke-width="1"/>`;
+      }
+      if (t.includes('aerial') || t.includes('bird')) {
+        return `
+          <ellipse cx="90" cy="40" rx="60" ry="30" fill="#1a1a1a"/>
+          <ellipse cx="90" cy="40" rx="20" ry="10" fill="#2a2a2a"/>
+          <line x1="90" y1="10" x2="90" y2="70" stroke="#c8a96e22" stroke-width="0.5"/>
+          <line x1="30" y1="40" x2="150" y2="40" stroke="#c8a96e22" stroke-width="0.5"/>`;
+      }
+      // Default: medium / over-the-shoulder
+      return `
+        <rect x="20" y="20" width="140" height="40" rx="1" fill="#1a1a1a"/>
+        <circle cx="55" cy="40" r="14" fill="#222"/>
+        <circle cx="125" cy="40" r="14" fill="#222"/>
+        <line x1="20" y1="40" x2="160" y2="40" stroke="#c8a96e22" stroke-width="0.5"/>`;
+    }
+  </script>
+</body>
+</html>

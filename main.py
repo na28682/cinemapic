@@ -1,7 +1,22 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
+from google import genai
+from fastapi.middleware.cors import CORSMiddleware
+import os
+
+client = genai.Client(
+    api_key=os.getenv("GEMINI_API_KEY")
+)
 
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # dev only
+    allow_methods=["*"],
+    allow_headers=["*"],)
+
+class Request(BaseModel):
+    idea: str
 
 queries = []
 
@@ -22,11 +37,23 @@ def create_query(request: QueryRequest):
 
 @app.post("/generate")
 def generate_scene(request: GenerateRequest):
+
+    response = client.models.generate_content(
+        model="gemini-1.5-flash",
+        contents=f"""
+You are a film director assistant.
+
+Return ONLY valid JSON in this format:
+
+{{
+  "scene": "...",
+  "shots": ["...", "...", "..."]
+}}
+
+Idea: {request.idea}
+"""
+    )
+
     return {
-        "scene": "A man sits at a court with his defendants and jury next to him",
-        "shots": [
-            "Wide shot of courtroom",
-            "Close-up of character's eyes",
-            "Tracking shot through the courtroom table"
-        ]
+        "result": response.text
     }
