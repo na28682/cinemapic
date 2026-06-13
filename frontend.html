@@ -337,6 +337,73 @@
       .cp-row-2 { grid-template-columns: 1fr; }
       .cp-framework { grid-template-columns: 1fr; }
       .cp-actions { flex-direction: column; }
+      .cp-board { column-count: 2; }
+    }
+
+    /* ── Pinterest-style masonry board ── */
+    .cp-board {
+      column-count: 3;
+      column-gap: 12px;
+      margin-bottom: 24px;
+    }
+    @media (min-width: 1200px) {
+      .cp-board { column-count: 4; }
+    }
+
+    .cp-board-card {
+      break-inside: avoid;
+      margin-bottom: 12px;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .cp-board-card:hover { transform: scale(1.01); border-color: var(--gold); z-index: 5; }
+
+    .cp-board-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #1a1a1a;
+    }
+
+    .cp-board-card-overlay {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 100%);
+      padding: 14px 12px 10px;
+      font-size: 11px; color: var(--text-aaa);
+      line-height: 1.5;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .cp-board-card:hover .cp-board-card-overlay { opacity: 1; }
+
+    .cp-board-placeholder {
+      width: 100%;
+      aspect-ratio: 1/1;
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 10px;
+      color: var(--text-dim); font-size: 11px;
+      letter-spacing: 0.05em;
+    }
+    .cp-board-placeholder.error { color: var(--gold); padding: 16px; text-align: center; }
+
+    .cp-board-section-label {
+      font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--gold); margin: 8px 0 16px;
+    }
+
+    .cp-board-loading-card {
+      width: 100%;
+      aspect-ratio: 1/1;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      position: relative;
+      overflow: hidden;
     }
   </style>
 </head>
@@ -384,17 +451,18 @@
       <div class="cp-results-query" id="cpQuery"></div>
       <div class="cp-results-meta" id="cpMeta"></div>
     </div>
+    <div class="cp-board-section-label">Visual Possibilities</div>
+    <div class="cp-board" id="cpBoard"></div>
     <div id="cpContent"></div>
   </section>
 
   <script>
     // ── CONFIG ────────────────────────────────────────────────────────────────
-    // Option A: Direct Anthropic API (add your key here for local dev)
-    const ANTHROPIC_API_KEY = 'YOUR_ANTHROPIC_API_KEY';
-
-    // Option B: Your FastAPI backend (set USE_BACKEND = true and point to your server)
-    const USE_BACKEND = true;
-    const BACKEND_URL = 'http://127.0.0.1:8000/generate';
+    const BACKEND_URL          = 'http://127.0.0.1:8000';
+    const GENERATE_URL         = BACKEND_URL + '/generate';
+    const BOARD_URL            = BACKEND_URL + '/board';
+    const AUTOCOMPLETE_URL     = BACKEND_URL + '/autocomplete';
+    const BOARD_CARD_COUNT     = 9;
     // ─────────────────────────────────────────────────────────────────────────
 
     const input   = document.getElementById('cpInput');
@@ -404,19 +472,83 @@
     const queryEl = document.getElementById('cpQuery');
     const metaEl  = document.getElementById('cpMeta');
     const content = document.getElementById('cpContent');
+    const boardEl = document.getElementById('cpBoard');
 
-    // Predictive search dropdown
+    // ── Predictive search ───────────────────────────────────────────────────
+    let predictTimer = null;
+    let predictAbort = null;
+
     input.addEventListener('input', () => {
-      predict.classList.toggle('open', input.value.length > 2);
+      const val = input.value.trim();
+
+      if (val.length <= 2) {
+        predict.classList.remove('open');
+        return;
+      }
+
+      clearTimeout(predictTimer);
+      predictTimer = setTimeout(() => fetchPredictions(val), 250);
     });
 
-    document.querySelectorAll('.cp-predict-item').forEach(item => {
-      item.addEventListener('click', () => {
-        input.value = item.dataset.q;
+    async function fetchPredictions(val) {
+      if (predictAbort) predictAbort.abort();
+      predictAbort = new AbortController();
+
+      try {
+        const res = await fetch(AUTOCOMPLETE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: val }),
+          signal: predictAbort.signal
+        });
+        const data = await res.json();
+        renderPredictions(data.suggestions || []);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          renderPredictions(staticPredictions(val));
+        }
+      }
+    }
+
+    function staticPredictions(val) {
+      return [
+        `${val} — neo-noir thriller`,
+        `${val}, Wes Anderson style`,
+        `${val}, shot on 35mm film`,
+        `${val} — apocalyptic setting`,
+        `${val} with golden hour lighting`
+      ];
+    }
+
+    function renderPredictions(suggestions) {
+      if (!suggestions.length) {
         predict.classList.remove('open');
-        runSearch(item.dataset.q);
+        predict.innerHTML = '';
+        return;
+      }
+
+      predict.innerHTML = suggestions.map(s => `
+        <div class="cp-predict-item" data-q="${escapeHTML(s)}">
+          <i class="ti ti-sparkles"></i>${escapeHTML(s)}
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.cp-predict-item').forEach(item => {
+        item.addEventListener('click', () => {
+          input.value = item.dataset.q;
+          predict.classList.remove('open');
+          runSearch(item.dataset.q);
+        });
       });
-    });
+
+      predict.classList.add('open');
+    }
+
+    function escapeHTML(s) {
+      return s.replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
 
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter' && input.value.trim()) {
@@ -440,8 +572,9 @@
     async function runSearch(query) {
       results.classList.add('visible');
       queryEl.textContent = query;
-      metaEl.textContent  = 'generating visual framework...';
-      content.innerHTML   = `
+      metaEl.textContent  = 'generating visual possibilities...';
+
+      content.innerHTML = `
         <div class="cp-loading">
           <div class="cp-dot"></div>
           <div class="cp-dot"></div>
@@ -449,88 +582,92 @@
           <span>Analyzing concept</span>
         </div>`;
 
+      renderBoardLoading();
+
+      // Fire both requests in parallel — the board (FLUX images) and the
+      // framework breakdown (mood, shots, references, etc.)
+      const boardPromise     = fetchBoard(query);
+      const frameworkPromise = fetchFramework(query);
+
+      const [board, framework] = await Promise.all([boardPromise, frameworkPromise]);
+
+      renderBoard(board);
+      renderResults(query, framework);
+    }
+
+    async function fetchBoard(query) {
       try {
-        let parsed;
-
-        if (USE_BACKEND) {
-const res = await fetch(BACKEND_URL, {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({ idea: query })
-});
-
-const data = await res.json();
-
-parsed = typeof data.result === "string"
-  ? JSON.parse(data.result)
-  : data.result;
-          parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
-
-        } else {
-          // ── Direct Anthropic API ──
-          const res = await fetch('https://.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-key': ANTHROPIC_API_KEY,
-              'anthropic-version': '2023-06-01',
-              'anthropic-dangerous-direct-browser-access': 'true'
-            },
-            body: JSON.stringify({
-              model: 'claude-sonnet-4-20250514',
-              max_tokens: 1000,
-              system: 'You are a film visual development assistant. Return ONLY valid JSON, no markdown, no backticks.',
-              messages: [{
-                role: 'user',
-                content: buildPrompt(query)
-              }]
-            })
-          });
-          const data = await res.json();
-          parsed = JSON.parse(data.content[0].text);
-        }
-
-        renderResults(query, parsed);
-
+        const res = await fetch(BOARD_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idea: query, count: BOARD_CARD_COUNT, aspect_ratio: '1:1' })
+        });
+        const data = await res.json();
+        return data.cards || [];
       } catch (err) {
-        console.error(err);
-        content.innerHTML = `
-          <div class="cp-loading">
-            <span style="color:var(--gold)">Could not reach API — showing demo results</span>
-          </div>`;
-        setTimeout(() => renderResults(query, demoData()), 600);
+        console.error('board error', err);
+        return demoBoard(query);
       }
     }
 
-    function buildPrompt(query) {
-      return `Film concept: "${query}"
+    async function fetchFramework(query) {
+      try {
+        const res = await fetch(GENERATE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idea: query })
+        });
+        const data = await res.json();
+        const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+        return parsed;
+      } catch (err) {
+        console.error('framework error', err);
+        return demoData();
+      }
+    }
 
-Return JSON with this exact structure:
-{
-  "mood": "2-3 word mood",
-  "palette": ["#hex1","#hex2","#hex3","#hex4","#hex5"],
-  "aspect_ratio": "2.39:1 or 1.85:1 or 1.33:1",
-  "visual_style": "one sentence",
-  "shots": [
-    {"number": "01", "type": "Shot type", "description": "what we see"},
-    {"number": "02", "type": "Shot type", "description": "what we see"},
-    {"number": "03", "type": "Shot type", "description": "what we see"},
-    {"number": "04", "type": "Shot type", "description": "what we see"}
-  ],
-  "references": [
-    {"title": "Film title", "director": "Director", "why": "brief reason"},
-    {"title": "Film title", "director": "Director", "why": "brief reason"},
-    {"title": "Film title", "director": "Director", "why": "brief reason"}
-  ],
-  "frameworks": {
-    "lighting": "description",
-    "lens": "description",
-    "movement": "description"
-  },
-  "scene": "One evocative paragraph describing the opening scene"
-}`;
+    // ── Board rendering ──────────────────────────────────────────────────────
+    function renderBoardLoading() {
+      boardEl.innerHTML = Array.from({ length: BOARD_CARD_COUNT }, () => `
+        <div class="cp-board-loading-card">
+          <div class="cp-anim-scan"></div>
+        </div>
+      `).join('');
+    }
+
+    function renderBoard(cards) {
+      if (!cards.length) {
+        boardEl.innerHTML = `<div class="cp-board-placeholder error">No visual possibilities generated.</div>`;
+        return;
+      }
+
+      boardEl.innerHTML = cards.map(c => {
+        if (c.status === 'ok' && c.image_url) {
+          return `
+            <div class="cp-board-card" onclick="newSearch(${JSON.stringify(c.prompt)})">
+              <img class="cp-board-img" src="${c.image_url}" alt="${escapeHTML(c.prompt)}" loading="lazy" />
+              <div class="cp-board-card-overlay">${escapeHTML(c.prompt)}</div>
+            </div>`;
+        }
+        return `
+          <div class="cp-board-card">
+            <div class="cp-board-placeholder error">
+              <i class="ti ti-alert-triangle"></i>
+              Generation failed
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function demoBoard(query) {
+      // Fallback placeholder cards if /board is unreachable
+      return Array.from({ length: BOARD_CARD_COUNT }, (_, i) => ({
+        id: i,
+        prompt: `${query} — variation ${i + 1}`,
+        image_url: null,
+        status: 'error',
+        error: 'backend unreachable'
+      }));
     }
 
     // ── Fallback demo data ────────────────────────────────────────────────────
